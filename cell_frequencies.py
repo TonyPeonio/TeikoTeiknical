@@ -62,6 +62,5 @@ if __name__ == "__main__":
     finally:
         connection.close()
 
-    print("Part 2: Relative frequency of each cell population (first 10 rows)")
-    print(summary_df.head(10).to_string(index=False))
-    print(f"\nSaved {len(summary_df)} rows to the cell_frequencies table in {DB_PATH}")
+    print(f"Part 2: saved {len(summary_df)} frequency rows "
+          f"({summary_df['sample'].nunique()} samples) to the cell_frequencies table")

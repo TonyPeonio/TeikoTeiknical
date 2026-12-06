@@ -48,3 +48,19 @@ def test_does_not_rebuild_an_existing_database(tmp_path):
 
     assert built is False
     assert db.stat().st_mtime_ns == modified
+
+
+def test_rebuilds_a_database_missing_newer_tables(tmp_path):
+    """A database from an older version of the pipeline (e.g. on the deployed app)
+    doesn't have the prediction tables yet, so it should be rebuilt."""
+    csv = write_csv(tmp_path)
+    db = tmp_path / "test.db"
+    pipeline.ensure_database(csv, db)
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("DROP TABLE baseline_prediction")
+        conn.commit()
+
+    built = pipeline.ensure_database(csv, db)
+
+    assert built is True
+    assert "baseline_prediction" in table_names(db)

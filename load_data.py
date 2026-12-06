@@ -142,12 +142,13 @@ def load_csv(csv_path=CSV_PATH, db_path=DB_PATH):
         # Runs even if something above raised an error, so the file isn't left locked.
         connection.close()
 
-    print(f"Loaded {len(samples_df)} samples, {len(subjects_df)} subjects, "
-          f"{len(populations)} populations into {db_path}")
+    return len(samples_df), len(subjects_df), len(populations)
 
 
 # This block only runs for `python load_data.py`, not when a test does
 # `import load_data`. Without it, importing the file would rebuild the
 # real database as a side effect.
 if __name__ == "__main__":
-    load_csv()
+    n_samples, n_subjects, n_populations = load_csv()
+    print(f"Part 1: loaded {n_samples} samples from {n_subjects} subjects "
+          f"({n_populations} populations) into {DB_PATH}")

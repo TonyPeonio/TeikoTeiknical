@@ -1,64 +1,88 @@
 # Teiko Technical: Loblaw Bio miraclib analysis
 
-Tony Peonio's submission for the Teiko bioinformatics engineering take-home (assigned 11/20/2026).
+This is Tony Peonio's submission for the Teiko bioinformatics engineering technical.
 
-The project loads `cell-count.csv` into a SQLite database, analyses how immune cell
-populations relate to miraclib response, and presents the results in an interactive
-Streamlit dashboard.
+The project loads `cell-count.csv` into a SQLite database, looks at how immune cell
+populations relate to miraclib response, and shows the results in a Streamlit dashboard.
 
-**Dashboard:** https://teikoteiknical-3rx6ntdbbjmbjq26w5nd5g.streamlit.app/
-(hosted on Streamlit Community Cloud; it may take a minute to wake up if it has been idle).
-Locally or in Codespaces, run `make dashboard`; see below. If the dashboard starts
-somewhere `make pipeline` was never run (such as Streamlit Community Cloud), it builds
-`cell-count.db` from `cell-count.csv` on first start.
+Dashboard: https://teikoteiknical-3rx6ntdbbjmbjq26w5nd5g.streamlit.app/
+(it's on Streamlit Community Cloud, so it can take a minute to wake up if nobody has
+opened it in a while).
 
----
+## Results summary for Bob
 
-## Quick start (GitHub Codespaces)
+The dashboard shows the frequency of each cell type in each sample, so they can be
+compared easily. I compared how much each cell population changed from day 0 (before
+treatment) to day 14 in responders vs. non-responders. B cells were the one population
+that changed differently. Responders' B cells dropped by a median of 1.0 percentage
+point, while non-responders' stayed about the same (+0.1). That holds up after
+correcting for testing five populations with Benjamini-Hochberg (adjusted p = 0.031).
+The other four populations didn't change differently between the groups.
+
+I also tried to predict who would respond using only each patient's cell frequencies
+before treatment started (day 0). The model did no better than a coin flip
+(cross-validated AUC = 0.48, permutation test p = 0.75). So based on the data so far, a
+patient's baseline levels of these five populations don't tell us whether they'll
+respond to miraclib. The difference between the groups shows up during treatment, not
+before it.
+
+The B-cell shift is small (about 1 percentage point, when B cells make up roughly 10%
+of cells), so I'd want to see it again in a new group of patients before relying on it.
+
+The statistics behind these conclusions are shown in more detail in the dashboard. Bob
+can also see all melanoma PBMC samples at baseline from patients treated with miraclib,
+along with the number of samples from each project, the number of responders vs.
+non-responders, and males vs. females. For melanoma males who responded, the average
+B-cell count at time 0 was 10206.15.
+
+What I'd look at next:
+- Whether the B-cell drop already shows up by day 7, which could flag likely responders
+  early in treatment
+- Confirming the B-cell result in a new group of patients
+- Other markers or cell subsets, since baseline levels of these five populations don't
+  predict response
+
+## Running it (GitHub Codespaces)
 
 ```bash
-make setup       # install pinned dependencies from requirements.txt
-make pipeline    # build cell-count.db and run Parts 1-4 (prints all results)
-make dashboard   # start the dashboard on port 8501
-make test        # optional: run the 34 tests
+make setup       # installs the pinned packages in requirements.txt
+make pipeline    # builds cell-count.db and runs every part (prints the results)
+make dashboard   # starts the dashboard on port 8501
+make test        # optional: runs the tests
 ```
 
-After `make dashboard`, Codespaces shows a pop-up offering to open port 8501 in the
-browser. If it doesn't, open the **Ports** tab and click the globe icon next to 8501.
+After `make dashboard`, Codespaces should pop up an option to open port 8501 in the
+browser. If it doesn't, open the Ports tab and click the globe icon next to 8501.
 
-`make pipeline` can be re-run any number of times: the database is rebuilt from the
-CSV on every run.
-
----
+You can run `make pipeline` as many times as you want. It rebuilds the database from the
+CSV every time. If the dashboard is started somewhere the pipeline was never run (like
+Streamlit Community Cloud), it builds the database itself the first time it starts.
 
 ## Code structure
 
 | File | Part | What it does |
 |---|---|---|
 | `load_data.py` | 1 | Creates the schema and loads `cell-count.csv` into `cell-count.db` |
-| `cell_frequencies.py` | 2 | Relative frequency of each population per sample, saved to the DB |
-| `statistical_analysis.py` | 3 | Responders vs. non-responders: statistics, boxplot, saved to the DB |
+| `cell_frequencies.py` | 2 | Relative frequency of each population in each sample |
+| `statistical_analysis.py` | 3 | Responders vs. non-responders: tests, boxplots |
+| `prediction.py` | 3 | Whether baseline frequencies can predict response |
 | `subset_analysis.py` | 4 | Baseline cohort counts and the B-cell average |
-| `pipeline.py` | 1-3 | Builds every table the dashboard reads in one call; the dashboard uses it if the DB is missing |
-| `dashboard.py` | 2-4 | Streamlit dashboard; reads from `cell-count.db` |
-| `.streamlit/config.toml` | | Dashboard theme (colors, font) |
-| `tests/` | all | pytest unit tests (synthetic data) and a dashboard smoke test |
-| `Makefile` | | `setup`, `pipeline`, `test`, `dashboard` targets |
+| `pipeline.py` | 1-3 | Builds every table the dashboard needs in one call |
+| `dashboard.py` | 2-4 | The Streamlit dashboard |
+| `tests/` | all | pytest tests |
+| `Makefile` | | `setup`, `pipeline`, `test`, `dashboard` |
 
-Each script puts its logic in functions with an `if __name__ == "__main__":` block.
-That means the tests and the dashboard can import and reuse the same functions,
-and running each script prints its results.
+Every script keeps its logic in functions and only runs things inside
+`if __name__ == "__main__":`. That way the tests and the dashboard can import the same
+functions without running the whole script.
 
-Outputs that `make pipeline` generates (git-ignored):
-- `cell-count.db`
-- `outputs/responders_boxplot.png`
-
----
+`make pipeline` also creates `cell-count.db` and `outputs/responders_boxplot.png`. Both
+are git-ignored since they get rebuilt from the CSV.
 
 ## Part 1: Database schema
 
-Column names follow `cell-count.csv`. The task description's "indication" is the CSV's
-`condition` column, and "gender" is `sex`.
+The column names match `cell-count.csv`. The assignment calls them "indication" and
+"gender", but in the CSV they're `condition` and `sex`.
 
 ```
 projects ──< subjects ──< samples ──< cell_counts
@@ -67,97 +91,98 @@ projects ──< subjects ──< samples ──< cell_counts
 | Table | Primary key | Columns |
 |---|---|---|
 | `projects` | `project` | |
-| `subjects` | `subject` | `project` → projects, `condition`, `age`, `sex`, `treatment`, `response` |
-| `samples` | `sample` | `subject` → subjects, `sample_type`, `time_from_treatment_start` |
-| `cell_counts` | (`sample`, `population`) | `sample` → samples, `population`, `count` |
+| `subjects` | `subject` | `project`, `condition`, `age`, `sex`, `treatment`, `response` |
+| `samples` | `sample` | `subject`, `sample_type`, `time_from_treatment_start` |
+| `cell_counts` | (`sample`, `population`) | `sample`, `population`, `count` |
 
-**Design choices**
+Why I set it up this way:
+- Condition, age, sex, treatment and response describe a patient, not a sample. The CSV
+  repeats them on every sample, so I store them once per subject instead.
+- Cell counts get their own table with one row per sample and population, instead of
+  one column per population. If Bob adds a new population later, it's just more rows.
+  The schema and the code don't need to change. One of the tests loads a CSV with a 6th
+  population to check this.
+- Foreign keys are turned on, so a sample can't point to a subject that doesn't exist.
+- There are indexes on the columns that the analysis joins and filters on.
 
-- **Each fact is stored once.** Condition, age, sex, treatment and response belong to
-  a subject, not to a sample. In the CSV they are repeated on every one of a subject's
-  samples; here each is stored once per subject, so a subject's values can't contradict
-  each other across samples.
-- **Cell counts are stored "long"**, one row per (sample, population), instead of one
-  column per population.
-  - A new population, such as a Treg panel, is just new rows. No schema migration and
-    no code changes are needed; Parts 2-4 pick it up automatically.
-  - Queries like `GROUP BY population` work for any panel size.
-  - A test loads a CSV with a 6th population to prove this.
-- **Foreign keys are enforced**, so a sample can't point at a subject that doesn't exist.
-- **Indexes** on the join and filter columns: subject → project, condition/treatment,
-  sample → subject, sample_type/time.
-
-**Scaling to hundreds of projects and thousands of samples**
-
-- The schema doesn't change as data grows: new projects, subjects, samples and
-  populations are all just rows. A test loads 10 projects × 50 subjects × 3 timepoints.
-- The indexes keep the Part 3/4 filters fast as tables grow.
-- Analytics that are expensive to recompute are saved as tables: `cell_frequencies`
-  and `responder_comparison`. The dashboard reads them instead of recomputing on every
-  page load.
-- Beyond what SQLite comfortably handles (many concurrent writers, or many millions of
-  rows), the same schema moves directly to PostgreSQL. The `cell_counts` table would be
-  the first candidate for partitioning, by project or by sample type.
-
----
+How it would handle a lot more data:
+- New projects, subjects, samples and populations are all just new rows. One test loads
+  10 projects with 50 subjects each.
+- The indexes keep the filters fast as the tables grow.
+- Results that take a while to compute are saved as tables, so the dashboard doesn't
+  have to recompute them every time someone opens it.
+- If it got too big for SQLite (lots of people writing at once, or many millions of
+  rows), the same schema would work in PostgreSQL.
 
 ## Part 2: Relative frequencies
 
-For each sample, `total_count` is the sum of all population counts, and
-`percentage = count / total_count × 100`. The result has one row per (sample, population),
-with the columns `sample, total_count, population, count, percentage`, and is saved to the
-`cell_frequencies` table (52,500 rows). The dashboard's Part 2 tab can filter it by
+For each sample, `total_count` is the sum of all five population counts, and
+`percentage = count / total_count * 100`. There's one row for each sample and
+population, with the columns `sample, total_count, population, count, percentage`. It's
+saved to the `cell_frequencies` table (52,500 rows), and the dashboard can filter it by
 sample and population.
-
----
 
 ## Part 3: Responders vs. non-responders (melanoma, miraclib, PBMC)
 
-**Method**
+How I compared them:
+1. Kept only melanoma patients treated with miraclib, and only PBMC samples.
+2. For each patient and population, took the change in percentage from day 0 to
+   day 14. Day 0 is before treatment, so the drug can't have done anything yet.
+   Looking at the change is what actually measures the drug's effect, and each patient
+   acts as their own control, so differences people already had before treatment
+   cancel out. It also leaves one value per patient. Samples from the same person
+   aren't independent, so counting 1,968 samples from 656 people as 1,968 separate
+   data points would make the p-values look smaller than they should be
+   (pseudoreplication).
+3. Compared the changes in responders (331 subjects) and non-responders (325) for each
+   population with a two-sided Mann-Whitney U test. It compares ranks instead of means,
+   so it doesn't assume the changes are normally distributed.
+4. Since there are five populations, there are five tests. I corrected the p-values with
+   Benjamini-Hochberg, which controls the false discovery rate. A population only counts
+   as significant if its adjusted p-value is below 0.05.
 
-1. Filter to melanoma patients treated with miraclib, PBMC samples only.
-2. **Average each subject's samples** (days 0, 7 and 14) into one value per population.
-   Samples from the same person are not independent. Treating the 1,968 samples as 1,968
-   independent observations, when they come from only 656 people, inflates the
-   effective sample size and makes p-values too small. This is pseudoreplication.
-3. Compare responders (n = 331 subjects) with non-responders (n = 325) for each population
-   using a two-sided **Mann-Whitney U** test. It compares ranks, so it does not assume the
-   percentages are normally distributed, and it is robust to outliers.
-4. Five populations means five tests. P-values are adjusted with **Benjamini-Hochberg**
-   to control the false discovery rate. A population counts as significant only if its
-   adjusted p < 0.05.
+Median change from day 0 to day 14, in percentage points:
 
-**Results**
-
-| population | responder median % | non-responder median % | raw p | BH-adjusted p | significant |
+| population | responders | non-responders | raw p | adjusted p | significant |
 |---|---|---|---|---|---|
-| b_cell | 9.67 | 9.84 | 0.3458 | 0.4322 | no |
-| cd8_t_cell | 24.90 | 25.01 | 0.6221 | 0.6221 | no |
-| **cd4_t_cell** | 30.21 | 29.82 | **0.0124** | 0.0621 | no |
-| nk_cell | 14.74 | 14.96 | 0.1267 | 0.3169 | no |
-| monocyte | 19.79 | 20.28 | 0.2645 | 0.4322 | no |
+| b_cell | -1.00 | +0.15 | 0.0062 | 0.0309 | yes |
+| cd4_t_cell | +1.16 | +0.08 | 0.1090 | 0.2724 | no |
+| cd8_t_cell | -0.04 | -0.20 | 0.7224 | 0.7224 | no |
+| monocyte | -0.36 | -0.22 | 0.6042 | 0.7224 | no |
+| nk_cell | -0.60 | -0.53 | 0.5417 | 0.7224 | no |
 
-**Conclusion:** no cell population differs significantly between responders and
-non-responders after correcting for multiple testing. **CD4 T cells** are the strongest
-candidate: responders have slightly higher CD4 frequencies (raw p = 0.012), but the
-difference does not survive correction (adjusted p = 0.062). It is worth following up in
-a larger cohort, or by looking at the change over time within each subject.
+At day 0 the two groups look the same in every population (the medians are within
+about 0.7 percentage points of each other), which matches the prediction result below.
 
-For transparency, the output also reports sample-level p-values (every sample treated as
-independent). For example, b_cell gives p = 0.056 at sample level vs. 0.35 at subject
-level, which shows how much pseudoreplication can overstate the evidence.
+The boxplots have one panel per population, with one point per subject showing their
+change from day 0 to day 14. Each panel has its own y-axis because the populations
+change by different amounts. They're in the dashboard and in
+`outputs/responders_boxplot.png`, and the dashboard can also switch to plotting each
+sample's relative frequency.
 
-The boxplots (one panel per population, one point per subject) are shown in the
-dashboard and saved to `outputs/responders_boxplot.png`. Each panel has its own y-axis,
-because the populations sit at very different levels. The dashboard also has a toggle to
-plot every sample instead.
+### Can baseline frequencies predict response?
 
----
+Part 3 asks whether the groups change differently during treatment. Bob's real question is whether
+we can tell who will respond before treatment, so I also built a model for that
+(`prediction.py`):
+1. One row per subject, using only the day 0 percentages. Days 7 and 14 aren't available
+   before treatment starts, so using them would be cheating.
+2. A logistic regression on the standardized percentages.
+3. 5-fold stratified cross-validation, scored with ROC AUC. Each subject is scored by a
+   model that never saw them during training. An AUC of 0.5 is a coin flip and 1.0 is
+   perfect.
+4. A permutation test that shuffles the responder labels 200 times and reruns the whole
+   cross-validation, to check whether the real AUC is better than chance.
+
+The cross-validated AUC was 0.478 (fold AUCs from 0.43 to 0.56), and the permutation
+test p-value was 0.746, so the model is no better than chance. One thing to keep in mind
+is that the five percentages always add up to 100, so the coefficients only mean
+something relative to each other.
 
 ## Part 4: Baseline subset analysis
 
 Melanoma PBMC samples at baseline (`time_from_treatment_start = 0`) from patients treated
-with miraclib: **656 samples from 656 subjects**.
+with miraclib: 656 samples from 656 subjects.
 
 | | |
 |---|---|
@@ -165,13 +190,11 @@ with miraclib: **656 samples from 656 subjects**.
 | Subjects by response | responders: 331, non-responders: 325 |
 | Subjects by sex | male: 344, female: 312 |
 
-Subjects are counted with `nunique()`, so a subject with more than one baseline sample is
-counted once. Projects are read from the data rather than hard-coded.
+Subjects are counted with `nunique()`, so a subject with more than one baseline sample
+would only be counted once. The projects come from the data instead of a hard-coded list.
 
-**Average B-cell count** for melanoma males who responded, at time 0, across all sample
-types and treatments: **10206.15**
-
----
+Average B-cell count for melanoma males who responded, at time 0, across all sample types
+and treatments: 10206.15
 
 ## Testing
 
@@ -179,23 +202,20 @@ types and treatments: **10206.15**
 make test
 ```
 
-- The unit tests run on small synthetic datasets, built so the correct answer is
-  known in advance. Examples: a planted responder difference that must be detected;
-  a subject with two baseline samples that must be counted once.
-- Another test checks that the dashboard's auto-build creates every table it needs,
-  and doesn't rebuild an existing database.
-- They also cover scaling cases: a new population, a new project, and many subjects.
-- A dashboard smoke test runs the app headlessly against the real database. It is
-  skipped if `make pipeline` hasn't been run.
-- `pytest.ini` treats warnings as errors, so a passing run is a clean run.
-
----
+The tests use small made-up datasets where I already know what the right answer should
+be. For example, one has a planted difference between responders and non-responders that
+has to be found, another has a subject with two baseline samples who should only be
+counted once, and the prediction tests check that the model finds a planted signal and
+stays near chance when there isn't one. Some tests cover scaling, like adding a new
+population or a new project. There's also a dashboard test that runs the app against the
+real database (it's skipped if `make pipeline` hasn't been run). `pytest.ini` treats
+warnings as errors, so a pass means there were no warnings either.
 
 ## Deploying the dashboard (Streamlit Community Cloud)
 
 1. Push the repository to GitHub.
-2. At share.streamlit.io, choose **Create app**, select this repository and branch, and
-   set the main file to `dashboard.py`.
-3. Under **Advanced settings**, choose Python 3.12.
+2. On share.streamlit.io, choose Create app, pick this repository and branch, and set the
+   main file to `dashboard.py`.
+3. Under Advanced settings, choose Python 3.12.
 
-The database is built automatically on first start, so no extra steps are needed.
+The database gets built automatically the first time the app starts.

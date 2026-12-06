@@ -27,9 +27,30 @@ def run_pipeline(csv_path=CSV_PATH, db_path=DB_PATH):
         connection.close()
 
 
+# Every table the dashboard reads.
+REQUIRED_TABLES = {"cell_counts", "cell_frequencies", "responder_comparison",
+                   "baseline_prediction", "baseline_coefficients"}
+
+
+def existing_tables(db_path):
+    """Names of the tables in the database, or an empty set if there's no database."""
+    if not os.path.exists(db_path):
+        return set()
+    connection = sqlite3.connect(db_path)
+    try:
+        rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        return {row[0] for row in rows}
+    finally:
+        connection.close()
+
+
 def ensure_database(csv_path=CSV_PATH, db_path=DB_PATH):
-    """Build the database only if it doesn't exist yet. Returns True if it was built."""
-    if os.path.exists(db_path):
+    """Builds the database if it's missing or out of date. Returns True if it was built.
+
+    Out of date means it was made by an older version of the pipeline and is
+    missing one of the tables the dashboard needs.
+    """
+    if REQUIRED_TABLES <= existing_tables(db_path):
         return False
     run_pipeline(csv_path, db_path)
     return True

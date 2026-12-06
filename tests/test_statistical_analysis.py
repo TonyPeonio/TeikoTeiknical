@@ -1,13 +1,15 @@
 """Tests for Part 3: responders vs. non-responders (melanoma, miraclib, PBMC).
 
 The synthetic data below is built so we KNOW the right answer:
-  - cd4_t_cell is clearly higher in responders and monocyte clearly lower
-    (cd4 + monocyte always add to 50, so the sample total doesn't change).
-  - b_cell, cd8_t_cell and nk_cell are identical in both groups, so they
-    must NOT come out as significant.
+  - At day 0 both groups look the same.
+  - Over treatment, responders' cd4_t_cell rises and monocyte falls
+    (cd4 + monocyte always add to 50). Non-responders don't change.
+  - b_cell, cd8_t_cell and nk_cell drift a little over time, but the same way
+    in both groups, so they must NOT come out as significant.
 Every subject has 3 samples (days 0, 7, 14), like the real data.
 """
 
+import pandas as pd
 import pytest
 from scipy.stats import false_discovery_control
 
@@ -21,13 +23,14 @@ def planted_rows():
     for response in ("yes", "no"):
         for i in range(N_PER_GROUP):
             subject = f"sbj_{response}_{i}"
-            # Same values for both groups, varying a little by subject.
-            b, cd8, nk = 10 + i % 5, 20 + (i * 3) % 7, 20 + (i * 2) % 3
-            if response == "yes":
-                cd4, mono = 40 + i % 3, 10 - i % 3
-            else:
-                cd4, mono = 20 + i % 3, 30 - i % 3
             for day in (0, 7, 14):
+                step = day // 7  # 0, 1, 2
+                # Same values for both groups, varying a little by subject and day.
+                b, cd8, nk = 10 + (i + step) % 5, 20 + (i * 3) % 7, 20 + (i * 2 + step) % 3
+                cd4 = 30 + i % 3
+                if response == "yes":
+                    cd4 += 5 * step  # the drug effect: +10 by day 14
+                mono = 50 - cd4
                 rows.append(
                     f"prj1,{subject},melanoma,60,F,miraclib,{response},"
                     f"{subject}_d{day},PBMC,{day},{b},{cd8},{cd4},{nk},{mono}"
@@ -83,6 +86,64 @@ def test_average_per_subject_is_the_mean():
     assert per_subject["percentage"].iloc[0] == pytest.approx(30.0)
 
 
+# ---------- change from day 0 ----------
+
+def long_rows(subject, response, values_by_day, population="b_cell"):
+    """Rows shaped like get_analysis_data's output, for hand-built examples."""
+    return [{"subject": subject, "response": response, "population": population,
+             "time_from_treatment_start": day, "percentage": value}
+            for day, value in values_by_day.items()]
+
+
+def test_change_from_baseline_is_last_day_minus_day_0():
+    data = pd.DataFrame(long_rows("a", "yes", {0: 10.0, 7: 12.0, 14: 15.0}))
+
+    changes = statistical_analysis.change_from_baseline(data)
+
+    assert len(changes) == 1
+    assert changes["day_0"].iloc[0] == pytest.approx(10.0)
+    assert changes["last_day"].iloc[0] == pytest.approx(15.0)
+    assert changes["change"].iloc[0] == pytest.approx(5.0)
+
+
+def test_change_from_baseline_skips_subjects_missing_a_timepoint():
+    data = pd.DataFrame(
+        long_rows("full", "yes", {0: 10.0, 7: 11.0, 14: 12.0})
+        + long_rows("no_day_14", "yes", {0: 10.0, 7: 11.0})
+        + long_rows("no_day_0", "no", {7: 11.0, 14: 12.0})
+    )
+
+    changes = statistical_analysis.change_from_baseline(data)
+
+    assert list(changes["subject"]) == ["full"]
+
+
+def test_change_from_baseline_one_row_per_subject_and_population(make_db):
+    conn = make_db(planted_rows())
+    data = statistical_analysis.get_analysis_data(conn)
+
+    changes = statistical_analysis.change_from_baseline(data)
+
+    assert len(changes) == 2 * N_PER_GROUP * 5
+    assert not changes.duplicated(subset=["subject", "population"]).any()
+
+
+def test_a_difference_that_was_there_before_treatment_is_not_flagged():
+    """Responders start (and stay) higher, but change the same way as non-responders.
+    That's not a drug effect, so the comparison must not call it significant."""
+    rows = []
+    for response, level in (("yes", 40.0), ("no", 20.0)):
+        for i in range(N_PER_GROUP):
+            drift = i % 4  # same spread of changes in both groups
+            rows += long_rows(f"{response}{i}", response,
+                              {0: level, 7: level + drift / 2, 14: level + drift})
+    changes = statistical_analysis.change_from_baseline(pd.DataFrame(rows))
+
+    results = statistical_analysis.compare_changes(changes)
+
+    assert not results["significant"].any()
+
+
 # ---------- multiple-testing correction ----------
 
 def test_benjamini_hochberg_hand_example():
@@ -103,7 +164,7 @@ def test_benjamini_hochberg_never_above_one():
 
 # ---------- the full comparison ----------
 
-def test_compare_responders_finds_the_planted_difference(make_db):
+def test_compare_responders_finds_the_planted_drug_effect(make_db):
     conn = make_db(planted_rows() + EXCLUDED_ROWS)
 
     results = statistical_analysis.compare_responders(conn)
@@ -128,12 +189,22 @@ def test_compare_responders_output_columns(make_db):
     results = statistical_analysis.compare_responders(conn)
 
     for col in ["population", "n_responders", "n_non_responders",
-                "responder_median", "non_responder_median",
-                "p_value", "p_adjusted", "significant", "sample_level_p_value"]:
+                "responder_median_change", "non_responder_median_change",
+                "p_value", "p_adjusted", "significant"]:
         assert col in results.columns
     assert len(results) == 5
     # significant must agree with the adjusted p-value, not the raw one.
     assert (results["significant"] == (results["p_adjusted"] < 0.05)).all()
+
+
+def test_compare_responders_reports_the_median_change(make_db):
+    conn = make_db(planted_rows())
+
+    results = statistical_analysis.compare_responders(conn).set_index("population")
+
+    # Responders' cd4 rises by roughly 10 points, non-responders' barely moves.
+    assert results.loc["cd4_t_cell", "responder_median_change"] > 5
+    assert abs(results.loc["cd4_t_cell", "non_responder_median_change"]) < 1
 
 
 def test_boxplot_is_saved(make_db, tmp_path):

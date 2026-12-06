@@ -74,16 +74,9 @@ def avg_b_cell_male_responders_t0(connection):
     return round(average, 2)
 
 
-def percent(part, whole):
-    """part / whole as a percentage, or 0 when whole is 0 (avoids ZeroDivisionError)."""
-    return part / whole * 100 if whole else 0.0
-
-
-def print_counts(table, label_column, count_column):
-    total = table[count_column].sum()
-    for _, row in table.iterrows():
-        print(f"  {row[label_column]}: {row[count_column]} "
-              f"({percent(row[count_column], total):.1f}%)")
+def as_text(table, label_column, count_column):
+    """Turns a count table into short text like 'prj1 384, prj3 272'."""
+    return ", ".join(f"{row[label_column]} {row[count_column]}" for _, row in table.iterrows())
 
 
 if __name__ == "__main__":
@@ -94,18 +87,9 @@ if __name__ == "__main__":
     finally:
         connection.close()
 
-    print("Part 4: Melanoma PBMC samples at baseline (time 0) from miraclib-treated patients")
-    print(f"Total: {len(cohort)} samples from {cohort['subject'].nunique()} subjects\n")
-
-    print("Samples per project:")
-    print_counts(samples_per_project(cohort), "project", "n_samples")
-
-    print("\nSubjects by response:")
-    print_counts(subjects_by(cohort, "response"), "response", "n_subjects")
-
-    print("\nSubjects by sex:")
-    print_counts(subjects_by(cohort, "sex"), "sex", "n_subjects")
-
-    print("\nAverage B-cell count, melanoma males, responders, time 0 "
-          "(all sample types and treatments):")
-    print(f"  {avg_b_cells:.2f}" if avg_b_cells is not None else "  no matching samples")
+    print(f"Part 4: {len(cohort)} baseline samples | projects: "
+          f"{as_text(samples_per_project(cohort), 'project', 'n_samples')} | response: "
+          f"{as_text(subjects_by(cohort, 'response'), 'response', 'n_subjects')} | sex: "
+          f"{as_text(subjects_by(cohort, 'sex'), 'sex', 'n_subjects')}")
+    average = f"{avg_b_cells:.2f}" if avg_b_cells is not None else "n/a"
+    print(f"Part 4: average B cells (melanoma males, responders, time 0) = {average}")

@@ -117,18 +117,6 @@ def evaluate_baseline_model(features, n_splits=5, n_permutations=200, seed=0):
     }
 
 
-def describe_prediction(result):
-    """Plain-English summary of the model result."""
-    auc, p = result["auc"], result["permutation_p_value"]
-    verdict = ("better than chance" if p < 0.05 else "not distinguishable from chance")
-    return (
-        f"Baseline (day 0) cell frequencies predict miraclib response with a "
-        f"cross-validated AUC of {auc:.3f} (+/- {result['auc_fold_sd']:.3f} across "
-        f"{result['n_splits']} folds; 0.5 = coin flip). Permutation test p = {p:.3f}: "
-        f"{verdict}."
-    )
-
-
 def save_prediction_results(connection, n_permutations=200):
     """Evaluate the model and store the summary and coefficients for the dashboard."""
     result = evaluate_baseline_model(get_baseline_features(connection),
@@ -154,9 +142,6 @@ if __name__ == "__main__":
     finally:
         connection.close()
 
-    print("Baseline prediction: can day-0 cell frequencies predict response to miraclib?")
-    print(f"Subjects: {result['n_subjects']} ({result['n_responders']} responders)")
-    print("Fold AUCs: " + ", ".join(f"{a:.3f}" for a in result["fold_aucs"]))
-    print("\nStandardized coefficients (positive = higher frequency, more likely to respond):")
-    print(result["coefficients"].to_string(index=False, float_format=lambda x: f"{x:+.3f}"))
-    print("\n" + describe_prediction(result))
+    verdict = "better than chance" if result["permutation_p_value"] < 0.05 else "no better than chance"
+    print(f"Prediction: day 0 frequencies give a cross-validated AUC of {result['auc']:.3f} "
+          f"(permutation p = {result['permutation_p_value']:.3f}), {verdict}")

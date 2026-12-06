@@ -18,6 +18,15 @@ def test_dashboard_runs_without_errors():
     app = AppTest.from_file("dashboard.py", default_timeout=60).run()
 
     assert not app.exception
-    assert len(app.tabs) == 3
+    assert [tab.label for tab in app.tabs] == [
+        "Summary", "Frequencies", "Responders", "Baseline cohort"]
     # The Part 4 B-cell answer is on the page.
     assert any(m.value == "10206.15" for m in app.metric)
+
+
+def test_summary_tab_reports_the_prediction_result():
+    app = AppTest.from_file("dashboard.py", default_timeout=60).run()
+    summary_text = " ".join(block.value for block in app.tabs[0].markdown)
+
+    assert "Results summary" in summary_text and "for Bob" in summary_text
+    assert "AUC" in summary_text
