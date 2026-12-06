@@ -34,7 +34,8 @@ def test_builds_every_table_the_dashboard_reads(tmp_path):
     built = pipeline.ensure_database(write_csv(tmp_path), db)
 
     assert built is True
-    assert {"cell_counts", "cell_frequencies", "responder_comparison"} <= table_names(db)
+    assert {"cell_counts", "cell_frequencies", "responder_comparison", "baseline_prediction",
+            "baseline_coefficients"} <= table_names(db)
 
 
 def test_does_not_rebuild_an_existing_database(tmp_path):

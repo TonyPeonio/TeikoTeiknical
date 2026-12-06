@@ -9,6 +9,7 @@ pipeline:
 	$(PYTHON) load_data.py
 	$(PYTHON) cell_frequencies.py
 	$(PYTHON) statistical_analysis.py
+	$(PYTHON) prediction.py
 	$(PYTHON) subset_analysis.py
 
 test:

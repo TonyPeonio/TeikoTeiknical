@@ -16,6 +16,9 @@ import pytest
 import prediction
 
 N_PER_GROUP = 40
+# Fewer shuffles than the real run (200) keeps the tests fast. 50 still gives
+# p-value steps of about 0.02, fine enough to check "< 0.05" and "> 0.05".
+FAST = {"n_permutations": 50}
 POPULATIONS = ["b_cell", "cd8_t_cell", "cd4_t_cell", "nk_cell", "monocyte"]
 
 
@@ -85,7 +88,7 @@ def test_baseline_features_use_day_0_only(make_db):
 def test_model_finds_a_planted_baseline_signal(make_db):
     conn = make_db(cohort_rows(signal=True))
 
-    result = prediction.evaluate_baseline_model(prediction.get_baseline_features(conn))
+    result = prediction.evaluate_baseline_model(prediction.get_baseline_features(conn), **FAST)
 
     assert result["auc"] > 0.9
     assert result["permutation_p_value"] < 0.05
@@ -94,7 +97,7 @@ def test_model_finds_a_planted_baseline_signal(make_db):
 def test_model_is_near_chance_without_a_signal(make_db):
     conn = make_db(cohort_rows(signal=False))
 
-    result = prediction.evaluate_baseline_model(prediction.get_baseline_features(conn))
+    result = prediction.evaluate_baseline_model(prediction.get_baseline_features(conn), **FAST)
 
     assert 0.3 < result["auc"] < 0.7
     assert result["permutation_p_value"] > 0.05
@@ -104,7 +107,7 @@ def test_model_reports_its_setup(make_db):
     conn = make_db(cohort_rows(signal=True))
 
     result = prediction.evaluate_baseline_model(
-        prediction.get_baseline_features(conn), n_splits=5)
+        prediction.get_baseline_features(conn), n_splits=5, **FAST)
 
     assert result["n_subjects"] == 2 * N_PER_GROUP
     assert len(result["fold_aucs"]) == 5
@@ -115,12 +118,38 @@ def test_model_reports_its_setup(make_db):
     assert top["population"] == "cd4_t_cell"
 
 
+def test_small_cohort_uses_fewer_folds():
+    """3 responders can't fill 5 folds, so the model should fall back to 3."""
+    features = pd.DataFrame({
+        "subject": [f"s{i}" for i in range(6)],
+        "response": ["yes"] * 3 + ["no"] * 3,
+        "b_cell": [10, 11, 12, 20, 21, 22],
+        "cd4_t_cell": [90, 89, 88, 80, 79, 78],
+        "responder": [1, 1, 1, 0, 0, 0],
+    })
+
+    result = prediction.evaluate_baseline_model(features, n_splits=5, n_permutations=10)
+
+    assert result["n_splits"] == 3
+    assert len(result["fold_aucs"]) == 3
+
+
+def test_too_few_subjects_raises_a_clear_error():
+    features = pd.DataFrame({
+        "subject": ["a", "b", "c"], "response": ["yes", "no", "no"],
+        "b_cell": [1, 2, 3], "responder": [1, 0, 0],
+    })
+
+    with pytest.raises(ValueError, match="at least 2 responders"):
+        prediction.evaluate_baseline_model(features)
+
+
 def test_model_is_reproducible(make_db):
     conn = make_db(cohort_rows(signal=False))
     features = prediction.get_baseline_features(conn)
 
-    first = prediction.evaluate_baseline_model(features)
-    second = prediction.evaluate_baseline_model(features)
+    first = prediction.evaluate_baseline_model(features, **FAST)
+    second = prediction.evaluate_baseline_model(features, **FAST)
 
     assert first["auc"] == second["auc"]
     assert first["permutation_p_value"] == second["permutation_p_value"]
@@ -131,8 +160,8 @@ def test_model_is_reproducible(make_db):
 def test_save_writes_summary_and_coefficients(make_db):
     conn = make_db(cohort_rows(signal=True))
 
-    prediction.save_prediction_results(conn)
-    prediction.save_prediction_results(conn)  # re-runnable, like the rest of the pipeline
+    prediction.save_prediction_results(conn, n_permutations=10)
+    prediction.save_prediction_results(conn, n_permutations=10)  # re-runnable, like the rest of the pipeline
 
     summary = pd.read_sql_query("SELECT * FROM baseline_prediction", conn)
     coefficients = pd.read_sql_query("SELECT * FROM baseline_coefficients", conn)

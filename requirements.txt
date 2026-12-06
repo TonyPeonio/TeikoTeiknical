@@ -4,6 +4,7 @@ pandas==3.0.3
 scipy==1.18.0
 matplotlib==3.11.0
 streamlit==1.58.0
+scikit-learn==1.9.1
 pytest==9.0.3
 # Streamlit's web server. Newer versions (starlette 1.10 / uvicorn 0.54) break
 # Streamlit 1.58 with "Expected ASGI message 'http.response.start'" errors.

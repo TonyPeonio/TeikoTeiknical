@@ -11,16 +11,18 @@ import sqlite3
 
 from cell_frequencies import save_frequency_table
 from load_data import CSV_PATH, DB_PATH, load_csv
+from prediction import save_prediction_results
 from statistical_analysis import save_comparison
 
 
 def run_pipeline(csv_path=CSV_PATH, db_path=DB_PATH):
-    """Part 1 (load) -> Part 2 (frequencies) -> Part 3 (comparison), saved to db_path."""
+    """Part 1 (load) -> Part 2 (frequencies) -> Part 3 (comparison + baseline model), saved to db_path."""
     load_csv(csv_path, db_path)
     connection = sqlite3.connect(db_path)
     try:
         save_frequency_table(connection)
         save_comparison(connection)
+        save_prediction_results(connection)
     finally:
         connection.close()
 
