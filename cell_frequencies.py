@@ -19,8 +19,11 @@ def get_frequency_table(connection):
     """
     # cell_counts is already "long" (one row per sample + population), so
     # every population in the database is included automatically.
+    # ORDER BY rowid = the order the rows were inserted, which keeps the
+    # populations in the same order as the CSV columns. Without an ORDER BY,
+    # SQL doesn't promise any particular order.
     counts = pd.read_sql_query(
-        "SELECT sample, population, count FROM cell_counts", connection
+        "SELECT sample, population, count FROM cell_counts ORDER BY rowid", connection
     )
 
     # Total cells per sample: group the rows by sample and add up each group.
