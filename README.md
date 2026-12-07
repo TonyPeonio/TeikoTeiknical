@@ -76,8 +76,8 @@ Every script keeps its logic in functions and only runs things inside
 `if __name__ == "__main__":`. That way the tests and the dashboard can import the same
 functions without running the whole script.
 
-`make pipeline` also creates `cell-count.db` and `outputs/responders_boxplot.png`. Both
-are git-ignored since they get rebuilt from the CSV.
+`make pipeline` also creates `cell-count.db` and the two Part 3 boxplots in `outputs/`.
+They're all git-ignored since they get rebuilt from the CSV.
 
 ## Part 1: Database schema
 
@@ -154,11 +154,13 @@ Median change from day 0 to day 14, in percentage points:
 At day 0 the two groups look the same in every population (the medians are within
 about 0.7 percentage points of each other), which matches the prediction result below.
 
-The boxplots have one panel per population, with one point per subject showing their
-change from day 0 to day 14. Each panel has its own y-axis because the populations
-change by different amounts. They're in the dashboard and in
-`outputs/responders_boxplot.png`, and the dashboard can also switch to plotting each
-sample's relative frequency.
+There are two boxplots, both with one panel per population and its own y-axis:
+- `outputs/responders_boxplot.png`: the relative frequency of every sample, responders
+  vs. non-responders. This is the plot the assignment asks for.
+- `outputs/responders_change_boxplot.png`: each patient's change from day 0 to day 14,
+  which is what the test above is actually run on.
+
+The dashboard shows both (there's a toggle on the Responders tab).
 
 ### Can baseline frequencies predict response?
 
@@ -208,7 +210,9 @@ has to be found, another has a subject with two baseline samples who should only
 counted once, and the prediction tests check that the model finds a planted signal and
 stays near chance when there isn't one. Some tests cover scaling, like adding a new
 population or a new project. There's also a dashboard test that runs the app against the
-real database (it's skipped if `make pipeline` hasn't been run). `pytest.ini` treats
+real database (it's skipped if `make pipeline` hasn't been run), and a test that makes
+sure a database left over from an older version of the code gets rebuilt instead of
+crashing the dashboard. `pytest.ini` treats
 warnings as errors, so a pass means there were no warnings either.
 
 ## Deploying the dashboard (Streamlit Community Cloud)
