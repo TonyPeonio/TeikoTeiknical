@@ -9,6 +9,7 @@ Streamlit reruns this whole file every time someone changes a filter or toggle,
 so the load functions use @st.cache_data to avoid querying the database each time.
 """
 
+import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
@@ -131,9 +132,10 @@ def load_subset():
     try:
         cohort = get_baseline_cohort(connection)
         avg_b = avg_b_cell_male_responders_t0(connection)
+        avg_b_cohort = avg_b_cell_male_responders_t0(connection, miraclib_pbmc_only=True)
     finally:
         connection.close()
-    return cohort, avg_b
+    return cohort, avg_b, avg_b_cohort
 
 
 with st.spinner("Building the database from cell-count.csv (only the first time)..."):
@@ -142,7 +144,7 @@ with st.spinner("Building the database from cell-count.csv (only the first time)
 overview = load_overview()
 comparison = load_comparison()
 prediction_summary, coefficients = load_prediction()
-cohort, avg_b = load_subset()
+cohort, avg_b, avg_b_cohort = load_subset()
 
 # Readable names for the populations when they show up in sentences.
 POPULATION_NAMES = {"b_cell": "B cells", "cd8_t_cell": "CD8 T cells",
@@ -151,6 +153,11 @@ POPULATION_NAMES = {"b_cell": "B cells", "cd8_t_cell": "CD8 T cells",
 
 def readable(population):
     return POPULATION_NAMES.get(population, population)
+
+
+def format_average(value):
+    """Two decimals, or "n/a" when no samples matched (the query returns None then)."""
+    return f"{value:.2f}" if value is not None else "n/a"
 
 
 best = comparison.sort_values("p_value").iloc[0]  # the population with the strongest result
@@ -176,7 +183,7 @@ stat_card(c1, f'{overview["samples"]:,}', "Samples", f'{overview["subjects"]:,} 
 stat_card(c2, f'{overview["projects"]}', "Projects", f'{overview["populations"]} cell populations')
 stat_card(c3, f'{len(significant)} / {len(comparison)}',
           "Significant populations", "after Benjamini-Hochberg correction")
-stat_card(c4, f"{avg_b:.2f}" if avg_b is not None else "n/a", "Avg. B cells",
+stat_card(c4, format_average(avg_b), "Avg. B cells",
           "melanoma males, responders, day 0")
 st.write("")
 
@@ -229,16 +236,25 @@ with summary_tab:
             prediction_text += (" The difference between the groups shows up during "
                                 "treatment, not before it.")
 
-    caveat_text = (
-        "The B-cell shift is small (about 1 percentage point, when B cells make up roughly "
-        "10% of cells). The other populations could still have small differences that 656 "
-        "patients isn't enough to pick up."
-    )
+    n_patients = int(best["n_responders"] + best["n_non_responders"])
+    if len(significant) > 0:
+        top = significant.sort_values("p_value").iloc[0]
+        caveat_text = (
+            f"The shift in {readable(top['population'])} is small (about "
+            f"{abs(top['responder_median_change']):.1f} percentage points in responders). The "
+            f"other populations could still have small differences that {n_patients} patients "
+            "isn't enough to pick up."
+        )
+    else:
+        caveat_text = (
+            f"With {n_patients} patients, a real but small difference could still be missed, "
+            "so a bigger cohort would help."
+        )
     details_text = (
         "The other tabs have the details: every sample's frequencies, the boxplots and "
         "statistics behind these conclusions, and the baseline samples broken down by "
         "project, response and sex. For melanoma males who responded, the average B-cell "
-        f"count at time 0 was {avg_b:.2f}."
+        f"count at time 0 was {format_average(avg_b)}."
     )
     paragraphs = "".join(f"<p>{text}</p>" for text in
                          [comparison_text, prediction_text, caveat_text, details_text])
@@ -252,14 +268,18 @@ with summary_tab:
               "is the model better than chance?")
     st.write("")
 
-    st.markdown(
-        "**What I'd look at next**\n"
-        "- Whether the B-cell drop already shows up by day 7, which could flag likely "
-        "responders early in treatment\n"
-        "- Confirming the B-cell result in a new group of patients\n"
-        "- Other markers or cell subsets, since baseline levels of these five populations "
-        "don't predict response"
-    )
+    if len(significant) > 0:
+        name = readable(top["population"])
+        next_steps = [
+            f"Whether the change in {name} already shows up by day 7, which could flag "
+            "likely responders early in treatment",
+            f"Confirming the result for {name} in a new group of patients",
+        ]
+    else:
+        next_steps = ["More subjects, since a small difference could still be there"]
+    next_steps.append("Other markers or cell subsets, since baseline levels of these five "
+                      "populations don't predict response")
+    st.markdown("**What I'd look at next**\n" + "".join(f"\n- {step}" for step in next_steps))
 
 # ---------------------------------------------------------------- Part 2
 with part2:
@@ -303,7 +323,7 @@ with part3:
                    f"{', '.join(readable(p) for p in significant['population'])}.")
     else:
         verdict = (f"<b>None of the populations are significant after correction</b> "
-                   f"(adjusted p &lt; {ALPHA}). The closest is <b>{best['population']}</b>: "
+                   f"(adjusted p &lt; {ALPHA}). The closest is <b>{readable(best['population'])}</b>: "
                    f"raw p = {best['p_value']:.4f}, adjusted p = {best['p_adjusted']:.4f}. "
                    "It would need more subjects to confirm.")
     st.markdown(f'<div class="callout">{verdict}</div>', unsafe_allow_html=True)
@@ -320,6 +340,7 @@ with part3:
         figure = build_boxplot_figure(changes, population_order)
         caption = "One point per subject: day 14 minus day 0. The dashed line is no change."
     st.pyplot(figure, width="stretch")
+    plt.close(figure)  # st.pyplot doesn't close it, and every rerun would leave one open
     st.caption(caption + " Red = responders, charcoal = non-responders.")
 
     st.dataframe(
@@ -384,5 +405,7 @@ with part4:
     st.write("")
     st.markdown("**Average B-cell count:** melanoma males who responded, time 0, all sample "
                 "types and treatments")
-    st.metric("Average B cells", f"{avg_b:.2f}" if avg_b is not None else "n/a",
-              label_visibility="collapsed")
+    st.metric("Average B cells", format_average(avg_b), label_visibility="collapsed")
+    st.caption("The question doesn't say which treatment or sample type, so this includes all "
+               "of them. Using only miraclib PBMC samples, like the rest of this tab, it's "
+               f"{format_average(avg_b_cohort)}.")
