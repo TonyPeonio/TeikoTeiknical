@@ -68,9 +68,12 @@ def stat_card(column, value, label, note=""):
 
 
 # ---------------------------------------------------------------- data
-@st.cache_resource
 def prepare_database():
-    """Builds the database once per server if it's missing or out of date."""
+    """Builds the database if it's missing or out of date. Returns True if it was built.
+
+    Not cached on purpose: checking the tables is quick, and Streamlit keeps cached
+    results across a redeploy, which skipped the rebuild after Part 3 got a new table.
+    """
     return ensure_database(db_path=DB_PATH)
 
 
@@ -145,7 +148,8 @@ def load_subset():
 
 
 with st.spinner("Building the database from cell-count.csv (only the first time)..."):
-    prepare_database()
+    if prepare_database():
+        st.cache_data.clear()  # anything cached was read from the old database
 
 overview = load_overview()
 comparison = load_comparison()
