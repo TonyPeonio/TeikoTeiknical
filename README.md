@@ -197,6 +197,10 @@ would only be counted once. The projects come from the data instead of a hard-co
 Average B-cell count for melanoma males who responded, at time 0, across all sample types
 and treatments: 10206.15
 
+The question doesn't say which treatment or sample type, so I included all of them. If
+it's meant to use the same miraclib PBMC samples as the rest of Part 4, the average is
+10401.28 (`make pipeline` prints both).
+
 ## Testing
 
 ```bash

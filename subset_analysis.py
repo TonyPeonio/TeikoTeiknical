@@ -50,9 +50,12 @@ def subjects_by(cohort, column):
     return counts.rename(columns={"subject": "n_subjects"})
 
 
-def avg_b_cell_male_responders_t0(connection):
-    """Average B-cell count: melanoma, male, responder, time 0, any sample type/treatment.
+def avg_b_cell_male_responders_t0(connection, miraclib_pbmc_only=False):
+    """Average B-cell count: melanoma, male, responder, time 0.
 
+    The question doesn't say which treatment or sample type, so by default I
+    include all of them. miraclib_pbmc_only=True limits it to miraclib PBMC
+    samples, like the rest of Part 4, in case that's the intended reading.
     Returns the value rounded to 2 decimals, or None if no samples match.
     """
     query = """
@@ -66,6 +69,8 @@ def avg_b_cell_male_responders_t0(connection):
           AND subjects.response = 'yes'
           AND samples.time_from_treatment_start = 0
     """
+    if miraclib_pbmc_only:
+        query += " AND subjects.treatment = 'miraclib' AND samples.sample_type = 'PBMC'"
     average = connection.execute(query).fetchone()[0]  # AVG of zero rows is NULL -> None
     if average is None:
         return None
@@ -82,6 +87,7 @@ if __name__ == "__main__":
     try:
         cohort = get_baseline_cohort(connection)
         avg_b_cells = avg_b_cell_male_responders_t0(connection)
+        avg_b_cells_cohort = avg_b_cell_male_responders_t0(connection, miraclib_pbmc_only=True)
     finally:
         connection.close()
 
@@ -90,4 +96,6 @@ if __name__ == "__main__":
           f"{as_text(subjects_by(cohort, 'response'), 'response', 'n_subjects')} | sex: "
           f"{as_text(subjects_by(cohort, 'sex'), 'sex', 'n_subjects')}")
     average = f"{avg_b_cells:.2f}" if avg_b_cells is not None else "n/a"
-    print(f"Part 4: average B cells (melanoma males, responders, time 0) = {average}")
+    cohort_average = f"{avg_b_cells_cohort:.2f}" if avg_b_cells_cohort is not None else "n/a"
+    print(f"Part 4: average B cells (melanoma males, responders, time 0) = {average} "
+          f"(miraclib PBMC only: {cohort_average})")
