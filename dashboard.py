@@ -9,12 +9,10 @@ Streamlit reruns this whole file every time someone changes a filter or toggle,
 so the load functions use @st.cache_data to avoid querying the database each time.
 """
 
-import sqlite3
-
 import pandas as pd
 import streamlit as st
 
-from load_data import DB_PATH
+from load_data import DB_PATH, connect
 from pipeline import ensure_database
 from statistical_analysis import ALPHA, build_boxplot_figure, change_from_baseline, \
     get_analysis_data
@@ -77,7 +75,7 @@ def prepare_database():
 
 def read_table(query):
     """Runs a SQL query and returns the result as a DataFrame."""
-    connection = sqlite3.connect(DB_PATH)
+    connection = connect(DB_PATH)
     try:
         return pd.read_sql_query(query, connection)
     finally:
@@ -119,7 +117,7 @@ def load_prediction():
 
 @st.cache_data
 def load_part3_data():
-    connection = sqlite3.connect(DB_PATH)
+    connection = connect(DB_PATH)
     try:
         per_sample = get_analysis_data(connection)
     finally:
@@ -129,7 +127,7 @@ def load_part3_data():
 
 @st.cache_data
 def load_subset():
-    connection = sqlite3.connect(DB_PATH)
+    connection = connect(DB_PATH)
     try:
         cohort = get_baseline_cohort(connection)
         avg_b = avg_b_cell_male_responders_t0(connection)
@@ -232,12 +230,9 @@ with summary_tab:
                                 "treatment, not before it.")
 
     caveat_text = (
-        "The shift is small (about 1 percentage point, on populations that make up roughly "
-        "10-30% of cells), so I'd want to see it again in a new group of patients before "
-        "relying on it."
-        if len(significant) > 0 else
-        "With this many subjects, a real but small difference could still be missed, so a "
-        "bigger cohort would help."
+        "The B-cell shift is small (about 1 percentage point, when B cells make up roughly "
+        "10% of cells). The other populations could still have small differences that 656 "
+        "patients isn't enough to pick up."
     )
     details_text = (
         "The other tabs have the details: every sample's frequencies, the boxplots and "

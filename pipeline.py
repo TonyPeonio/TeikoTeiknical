@@ -7,10 +7,9 @@ dashboard can build the database itself when it's started somewhere
 """
 
 import os
-import sqlite3
 
 from cell_frequencies import save_frequency_table
-from load_data import CSV_PATH, DB_PATH, load_csv
+from load_data import CSV_PATH, DB_PATH, connect, load_csv
 from prediction import SUMMARY_COLUMNS, save_prediction_results
 from statistical_analysis import save_comparison
 
@@ -34,7 +33,7 @@ REQUIRED_COLUMNS = {
 def run_pipeline(csv_path=CSV_PATH, db_path=DB_PATH):
     """Part 1 (load) -> Part 2 (frequencies) -> Part 3 (comparison + prediction model)."""
     load_csv(csv_path, db_path)
-    connection = sqlite3.connect(db_path)
+    connection = connect(db_path)
     try:
         save_frequency_table(connection)
         save_comparison(connection)
@@ -47,7 +46,7 @@ def existing_columns(db_path):
     """{table name: set of its column names} for the database, or {} if there's no database."""
     if not os.path.exists(db_path):
         return {}
-    connection = sqlite3.connect(db_path)
+    connection = connect(db_path)
     try:
         tables = [row[0] for row in
                   connection.execute("SELECT name FROM sqlite_master WHERE type='table'")]

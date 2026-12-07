@@ -125,14 +125,36 @@ def test_many_projects_and_subjects(tmp_path):
     assert count_rows(db, "cell_counts") == 1500 * 5
 
 
+def test_connect_turns_on_foreign_keys(tmp_path):
+    """SQLite has foreign keys OFF by default on every new connection."""
+    with closing(load_data.connect(tmp_path / "test.db")) as conn:
+        assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+
+def test_load_csv_opens_the_database_with_connect(tmp_path, monkeypatch):
+    """So loading can't happen on a connection that has foreign keys off."""
+    csv = write_csv(tmp_path, HEADER, SMALL_ROWS)
+    db = tmp_path / "test.db"
+    opened = []
+    real_connect = load_data.connect
+
+    def spy(path):
+        opened.append(path)
+        return real_connect(path)
+
+    monkeypatch.setattr(load_data, "connect", spy)
+    load_data.load_csv(csv, db)
+
+    assert opened == [db]
+
+
 def test_foreign_keys_are_enforced(tmp_path):
     """A sample pointing at a subject that doesn't exist should be rejected."""
     csv = write_csv(tmp_path, HEADER, SMALL_ROWS)
     db = tmp_path / "test.db"
     load_data.load_csv(csv, db)
 
-    with closing(sqlite3.connect(db)) as conn:
-        conn.execute("PRAGMA foreign_keys = ON;")
+    with closing(load_data.connect(db)) as conn:
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(
                 "INSERT INTO samples (sample, subject, sample_type, time_from_treatment_start) "

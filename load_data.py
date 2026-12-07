@@ -72,6 +72,18 @@ CREATE INDEX idx_samples_filters  ON samples(sample_type, time_from_treatment_st
 """
 
 
+def connect(db_path=DB_PATH):
+    """Opens the database with foreign keys turned on.
+
+    SQLite ignores FOREIGN KEY constraints unless this is switched on, and the
+    setting only lasts for that one connection. Every file opens the database
+    through here, so nobody can forget it.
+    """
+    connection = sqlite3.connect(db_path)
+    connection.execute("PRAGMA foreign_keys = ON;")
+    return connection
+
+
 def create_schema(connection):
     """Create all tables and indexes in an empty database."""
     connection.executescript(SCHEMA)
@@ -116,11 +128,8 @@ def load_csv(csv_path=CSV_PATH, db_path=DB_PATH):
 
     populations = [col for col in df.columns if col not in METADATA_COLUMNS]
 
-    connection = sqlite3.connect(db_path)
+    connection = connect(db_path)
     try:
-        # SQLite ignores FOREIGN KEY constraints unless this is switched on
-        # (it's off by default and must be set on every new connection).
-        connection.execute("PRAGMA foreign_keys = ON;")
         create_schema(connection)
 
         # Insert parents before children, so every foreign key already has

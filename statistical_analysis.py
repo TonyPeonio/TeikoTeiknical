@@ -26,7 +26,6 @@ Outputs:
 """
 
 import os
-import sqlite3
 
 import matplotlib
 matplotlib.use("Agg")  # only draw to files, no window (needed on servers like Codespaces)
@@ -35,7 +34,7 @@ import pandas as pd
 from scipy.stats import mannwhitneyu
 
 from cell_frequencies import get_frequency_table
-from load_data import DB_PATH
+from load_data import connect
 
 OUTPUT_FOLDER = "outputs"
 BOXPLOT_FILES = {"frequency": "responders_boxplot.png",
@@ -243,7 +242,7 @@ def save_boxplots(connection, folder=OUTPUT_FOLDER):
 
 
 if __name__ == "__main__":
-    connection = sqlite3.connect(DB_PATH)
+    connection = connect()
     try:
         results = save_comparison(connection)
         paths = save_boxplots(connection)

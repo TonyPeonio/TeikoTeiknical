@@ -7,11 +7,9 @@ of its sample's total cell count, and saves the table to `cell_frequencies`
 in the same database for the dashboard.
 """
 
-import sqlite3
-
 import pandas as pd
 
-from load_data import DB_PATH
+from load_data import connect
 
 
 def get_frequency_table(connection):
@@ -56,7 +54,7 @@ def save_frequency_table(connection):
 
 
 if __name__ == "__main__":
-    connection = sqlite3.connect(DB_PATH)
+    connection = connect()
     try:
         summary_df = save_frequency_table(connection)
     finally:

@@ -23,15 +23,13 @@ aren't independent of each other. The coefficients only mean something
 relative to the other populations, not on their own.
 """
 
-import sqlite3
-
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_score, permutation_test_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from load_data import DB_PATH
+from load_data import connect
 from statistical_analysis import TIME_COLUMN, get_analysis_data
 
 NON_FEATURE_COLUMNS = ["subject", "response", "responder"]
@@ -134,7 +132,7 @@ def save_prediction_results(connection, n_permutations=200):
 
 
 if __name__ == "__main__":
-    connection = sqlite3.connect(DB_PATH)
+    connection = connect()
     try:
         result = save_prediction_results(connection)
     finally:

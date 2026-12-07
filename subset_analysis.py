@@ -13,11 +13,9 @@ Run with:  python subset_analysis.py   (after python load_data.py)
    across all sample types and treatments (two decimals).
 """
 
-import sqlite3
-
 import pandas as pd
 
-from load_data import DB_PATH
+from load_data import connect
 
 
 def get_baseline_cohort(connection):
@@ -80,7 +78,7 @@ def as_text(table, label_column, count_column):
 
 
 if __name__ == "__main__":
-    connection = sqlite3.connect(DB_PATH)
+    connection = connect()
     try:
         cohort = get_baseline_cohort(connection)
         avg_b_cells = avg_b_cell_male_responders_t0(connection)
