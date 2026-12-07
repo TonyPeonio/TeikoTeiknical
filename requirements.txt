@@ -1,5 +1,6 @@
-# Exact versions so `make setup` installs the same thing everywhere
-# (your laptop, GitHub Codespaces, the grader).
+# Exact versions of the packages this project uses directly, so `make setup`
+# installs the same versions everywhere (laptop, GitHub Codespaces, the grader).
+# Their own dependencies aren't pinned, except the two below that broke Streamlit.
 pandas==3.0.3
 scipy==1.18.0
 matplotlib==3.11.0
