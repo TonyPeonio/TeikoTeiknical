@@ -3,15 +3,15 @@
 Run with:  python cell_frequencies.py   (after python load_data.py)
 
 Reads cell counts from cell-count.db, computes each population's percentage
-of its sample's total cell count, prints a preview, and saves the full table
-to the `cell_frequencies` table in the same database for the dashboard.
+of its sample's total cell count, and saves the table to `cell_frequencies`
+in the same database for the dashboard.
 """
 
 import sqlite3
 
 import pandas as pd
 
-DB_PATH = "cell-count.db"
+from load_data import DB_PATH
 
 
 def get_frequency_table(connection):

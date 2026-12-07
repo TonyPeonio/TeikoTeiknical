@@ -17,7 +17,7 @@ import sqlite3
 
 import pandas as pd
 
-DB_PATH = "cell-count.db"
+from load_data import DB_PATH
 
 
 def get_baseline_cohort(connection):

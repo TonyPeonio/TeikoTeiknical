@@ -20,7 +20,6 @@ Schema (each arrow is a one-to-many relationship enforced by a FOREIGN KEY):
 
 import os
 import sqlite3
-from typing import Never
 
 import pandas as pd
 
@@ -97,12 +96,15 @@ def build_cell_counts(df, populations):
         pieces.append(piece)
 
     # Stack the per-population pieces on top of each other into one long table.
-    long_df: pd.DataFrame = pd.concat(pieces, ignore_index=True)
+    long_df = pd.concat(pieces, ignore_index=True)
     return long_df[["sample", "population", "count"]]
 
 
 def load_csv(csv_path=CSV_PATH, db_path=DB_PATH):
-    """Build a fresh database at db_path from the CSV at csv_path."""
+    """Builds a fresh database at db_path from the CSV at csv_path.
+
+    Returns (number of samples, number of subjects, number of populations).
+    """
     # Delete any old database first, so running the pipeline twice gives the
     # same result instead of crashing on "table already exists".
     if os.path.exists(db_path):

@@ -14,13 +14,12 @@ import sqlite3
 import pandas as pd
 import streamlit as st
 
+from load_data import DB_PATH
 from pipeline import ensure_database
 from statistical_analysis import ALPHA, build_boxplot_figure, change_from_baseline, \
     get_analysis_data
 from subset_analysis import avg_b_cell_male_responders_t0, get_baseline_cohort, \
     samples_per_project, subjects_by
-
-DB_PATH = "cell-count.db"
 
 st.set_page_config(page_title="Loblaw Bio · miraclib analysis", layout="wide")
 
@@ -156,7 +155,7 @@ def readable(population):
     return POPULATION_NAMES.get(population, population)
 
 
-best = comparison.sort_values("p_value").iloc[0]  # the population that came closest
+best = comparison.sort_values("p_value").iloc[0]  # the population with the strongest result
 significant = comparison[comparison["significant"]]
 auc = prediction_summary["auc"]
 permutation_p = prediction_summary["permutation_p_value"]
