@@ -9,6 +9,8 @@ The synthetic data below is built so we KNOW the right answer:
 Every subject has 3 samples (days 0, 7, 14), like the real data.
 """
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from scipy.stats import false_discovery_control
@@ -57,33 +59,6 @@ def test_only_melanoma_miraclib_pbmc_samples_are_used(make_db):
     assert set(data["sample"]).isdisjoint({"s_h", "s_c", "s_p", "s_w"})
     assert data["sample"].nunique() == 2 * N_PER_GROUP * 3
     assert {"subject", "response", "population", "percentage"} <= set(data.columns)
-
-
-# ---------- one value per subject ----------
-
-def test_average_per_subject_collapses_repeated_samples(make_db):
-    """3 samples per subject must become 1 value per subject per population."""
-    conn = make_db(planted_rows())
-    data = statistical_analysis.get_analysis_data(conn)
-
-    per_subject = statistical_analysis.average_per_subject(data)
-
-    assert len(per_subject) == 2 * N_PER_GROUP * 5
-    assert not per_subject.duplicated(subset=["subject", "population"]).any()
-
-
-def test_average_per_subject_is_the_mean():
-    import pandas as pd
-    data = pd.DataFrame({
-        "subject": ["a", "a", "a"],
-        "response": ["yes", "yes", "yes"],
-        "population": ["b_cell"] * 3,
-        "percentage": [10.0, 20.0, 60.0],
-    })
-
-    per_subject = statistical_analysis.average_per_subject(data)
-
-    assert per_subject["percentage"].iloc[0] == pytest.approx(30.0)
 
 
 # ---------- change from day 0 ----------
@@ -207,10 +182,16 @@ def test_compare_responders_reports_the_median_change(make_db):
     assert abs(results.loc["cd4_t_cell", "non_responder_median_change"]) < 1
 
 
-def test_boxplot_is_saved(make_db, tmp_path):
+def test_both_boxplots_are_saved(make_db, tmp_path):
+    """One boxplot of the relative frequencies (what the spec asks for) and one of
+    the change from day 0 (what the test is actually run on)."""
     conn = make_db(planted_rows())
-    out = tmp_path / "plots" / "boxplot.png"
+    folder = tmp_path / "plots"
 
-    statistical_analysis.make_boxplot(conn, out)
+    paths = statistical_analysis.save_boxplots(conn, folder)
 
-    assert out.exists()
+    assert set(paths) == {"frequency", "change"}
+    assert len(set(paths.values())) == 2
+    for path in paths.values():
+        assert Path(path).exists()
+        assert Path(path).parent == folder
