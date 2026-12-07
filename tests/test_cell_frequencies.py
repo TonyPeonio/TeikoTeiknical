@@ -69,6 +69,19 @@ def test_new_population_is_included_automatically(make_db):
     assert (s1["total_count"] == 250).all()
 
 
+def test_preview_shows_the_table_columns_and_first_rows(make_db):
+    """`make pipeline` should display the summary table, not just a count."""
+    conn = make_db(ROWS)
+    table = cell_frequencies.get_frequency_table(conn)
+
+    text = cell_frequencies.preview(table, n_rows=3)
+
+    lines = text.splitlines()
+    for column in ["sample", "total_count", "population", "count", "percentage"]:
+        assert column in lines[1]  # line 0 is the summary, line 1 is the table header
+    assert len(lines) == 2 + 3
+
+
 def test_save_writes_table_to_database(make_db):
     """The dashboard reads Part 2 results from the database, so they must be saved there."""
     conn = make_db(ROWS)

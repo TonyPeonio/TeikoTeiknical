@@ -19,6 +19,10 @@ point, while non-responders' stayed about the same (+0.1). That holds up after
 correcting for testing five populations with Benjamini-Hochberg (adjusted p = 0.031).
 The shift is small (about 1 percentage point, when B cells make up roughly 10% of
 cells). The other four populations didn't change differently between the groups.
+Comparing the relative frequencies directly (each patient's average over days 0, 7 and
+14), none of the populations are significant after correction, and CD4 T cells came
+closest (adjusted p = 0.062). That version includes day 0, before the drug could do
+anything, which waters down the difference, so I focus on the change.
 
 I also tried to predict who would respond using only each patient's cell frequencies
 before treatment started (day 0). The model did no better than a coin flip
@@ -150,6 +154,22 @@ Median change from day 0 to day 14, in percentage points:
 | monocyte | -0.36 | -0.22 | 0.6042 | 0.7224 | no |
 | nk_cell | -0.60 | -0.53 | 0.5417 | 0.7224 | no |
 
+I also ran the comparison exactly as the assignment words it, on the relative
+frequencies themselves. I used each patient's average over days 0, 7 and 14, so there's
+still one value per patient, with the same test and correction:
+
+| population | responder median % | non-responder median % | raw p | adjusted p | significant |
+|---|---|---|---|---|---|
+| b_cell | 9.67 | 9.84 | 0.3458 | 0.4322 | no |
+| cd4_t_cell | 30.21 | 29.82 | 0.0124 | 0.0621 | no |
+| cd8_t_cell | 24.90 | 25.01 | 0.6221 | 0.6221 | no |
+| monocyte | 19.79 | 20.28 | 0.2645 | 0.4322 | no |
+| nk_cell | 14.74 | 14.96 | 0.1267 | 0.3169 | no |
+
+None of them are significant after correction. CD4 T cells come closest, but this version
+mixes in day 0, before the drug could have done anything, which waters down any
+difference the drug causes. That's why the change from day 0 is my main result.
+
 At day 0 the two groups look the same in every population (the medians are within
 about 0.7 percentage points of each other), which matches the prediction result below.
 
@@ -196,10 +216,6 @@ would only be counted once. The projects come from the data instead of a hard-co
 
 Average B-cell count for melanoma males who responded, at time 0, across all sample types
 and treatments: 10206.15
-
-The question doesn't say which treatment or sample type, so I included all of them. If
-it's meant to use the same miraclib PBMC samples as the rest of Part 4, the average is
-10401.28 (`make pipeline` prints both).
 
 ## Testing
 

@@ -25,6 +25,9 @@ REQUIRED_COLUMNS = {
     "responder_comparison": {"population", "n_responders", "n_non_responders",
                              "responder_median_change", "non_responder_median_change",
                              "p_value", "p_adjusted", "significant"},
+    "frequency_comparison": {"population", "n_responders", "n_non_responders",
+                             "responder_median", "non_responder_median",
+                             "p_value", "p_adjusted", "significant"},
     "baseline_prediction": set(SUMMARY_COLUMNS),
     "baseline_coefficients": {"population", "coefficient"},
 }

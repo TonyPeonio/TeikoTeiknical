@@ -51,20 +51,6 @@ EXCLUDED_ROWS = [
 
 # ---------- features ----------
 
-def test_average_per_subject_is_the_mean():
-    data = pd.DataFrame({
-        "subject": ["a", "a", "a"],
-        "response": ["yes", "yes", "yes"],
-        "population": ["b_cell"] * 3,
-        "percentage": [10.0, 20.0, 60.0],
-    })
-
-    per_subject = prediction.average_per_subject(data)
-
-    assert len(per_subject) == 1
-    assert per_subject["percentage"].iloc[0] == pytest.approx(30.0)
-
-
 def test_baseline_features_one_row_per_subject(make_db):
     conn = make_db(cohort_rows(signal=True) + EXCLUDED_ROWS)
 

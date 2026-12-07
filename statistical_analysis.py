@@ -19,8 +19,14 @@ How I compare them:
      Benjamini-Hochberg (controls the false discovery rate). A population
      only counts as significant if its ADJUSTED p-value is below 0.05.
 
+I also run the comparison the assignment literally asks for: the relative
+frequencies themselves, using each patient's average over days 0, 7 and 14
+(one value per patient). That one includes day 0, before the drug could do
+anything, so it dilutes the difference, but it answers the question as written.
+
 Outputs:
-  - the `responder_comparison` table in the database (for the dashboard)
+  - the `responder_comparison` table (change from day 0) and the
+    `frequency_comparison` table (relative frequencies) in the database
   - outputs/responders_boxplot.png: relative frequency of every sample
   - outputs/responders_change_boxplot.png: each patient's change from day 0
 """
@@ -91,6 +97,14 @@ def change_from_baseline(data):
     return changes
 
 
+def average_per_subject(data):
+    """One mean percentage per (subject, population).
+
+    response never changes for a subject, so grouping by it too just keeps the column.
+    """
+    return data.groupby(["subject", "response", "population"], as_index=False)["percentage"].mean()
+
+
 def benjamini_hochberg(p_values):
     """Benjamini-Hochberg adjusted p-values, returned in the same order they came in.
 
@@ -112,26 +126,26 @@ def benjamini_hochberg(p_values):
     return adjusted
 
 
-def compare_changes(changes, alpha=ALPHA):
-    """Mann-Whitney U on the change from day 0, responders vs. non-responders, per population.
+def compare_groups(table, value_column, alpha=ALPHA):
+    """Mann-Whitney U, responders vs. non-responders, for each population, then Benjamini-Hochberg.
 
-    Returns one row per population: group sizes (in subjects), the median change
-    in each group (percentage points), the raw and BH-adjusted p-values, and
-    whether it's significant.
+    `table` has one row per (subject, population). Returns one row per population:
+    group sizes (in subjects), each group's median, the raw and adjusted p-values,
+    and whether it's significant.
     """
     rows = []
-    for population in changes["population"].unique():
-        group = changes[changes["population"] == population]
-        responders = group[group["response"] == "yes"]["change"]
-        non_responders = group[group["response"] == "no"]["change"]
+    for population in table["population"].unique():
+        group = table[table["population"] == population]
+        responders = group[group["response"] == "yes"][value_column]
+        non_responders = group[group["response"] == "no"][value_column]
         p_value = mannwhitneyu(responders, non_responders, alternative="two-sided").pvalue
 
         rows.append({
             "population": population,
             "n_responders": len(responders),
             "n_non_responders": len(non_responders),
-            "responder_median_change": responders.median(),
-            "non_responder_median_change": non_responders.median(),
+            "responder_median": responders.median(),
+            "non_responder_median": non_responders.median(),
             "p_value": p_value,
         })
 
@@ -141,17 +155,32 @@ def compare_changes(changes, alpha=ALPHA):
     return results
 
 
+def compare_changes(changes, alpha=ALPHA):
+    """Compare the day 0 -> last day change (percentage points) in responders vs. non-responders."""
+    results = compare_groups(changes, "change", alpha)
+    return results.rename(columns={"responder_median": "responder_median_change",
+                                   "non_responder_median": "non_responder_median_change"})
+
+
 def compare_responders(connection, alpha=ALPHA):
-    """The whole Part 3 comparison, straight from the database."""
+    """The main Part 3 comparison (change from day 0), straight from the database."""
     changes = change_from_baseline(get_analysis_data(connection))
     return compare_changes(changes, alpha)
 
 
+def compare_frequencies(connection, alpha=ALPHA):
+    """The comparison as the assignment words it: each patient's average relative frequency."""
+    per_subject = average_per_subject(get_analysis_data(connection))
+    return compare_groups(per_subject, "percentage", alpha)
+
+
 def save_comparison(connection):
-    """Runs the comparison and saves it to the database for the dashboard."""
+    """Runs both comparisons and saves them for the dashboard. Returns the main (change) one."""
     results = compare_responders(connection)
     # "replace" so running it again doesn't duplicate rows.
     results.to_sql("responder_comparison", connection, if_exists="replace", index=False)
+    compare_frequencies(connection).to_sql("frequency_comparison", connection,
+                                           if_exists="replace", index=False)
     connection.commit()
     return results
 
@@ -245,12 +274,15 @@ if __name__ == "__main__":
     connection = connect()
     try:
         results = save_comparison(connection)
+        frequency_results = compare_frequencies(connection)
         paths = save_boxplots(connection)
     finally:
         connection.close()
 
-    best = results.sort_values("p_value").iloc[0]
-    print(f"Part 3: {int(results['significant'].sum())} of {len(results)} populations "
-          f"significant after Benjamini-Hochberg (strongest: {best['population']}, "
-          f"adjusted p = {best['p_adjusted']:.3f}). Boxplots saved to "
-          f"{' and '.join(paths.values())}")
+    for label, table in [("change from day 0", results),
+                         ("relative frequencies", frequency_results)]:
+        best = table.sort_values("p_value").iloc[0]
+        print(f"Part 3 ({label}): {int(table['significant'].sum())} of {len(table)} "
+              f"populations significant after Benjamini-Hochberg (strongest: "
+              f"{best['population']}, adjusted p = {best['p_adjusted']:.3f})")
+    print(f"Part 3: boxplots saved to {' and '.join(paths.values())}")

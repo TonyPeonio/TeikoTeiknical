@@ -45,6 +45,14 @@ def get_frequency_table(connection):
     return table[["sample", "total_count", "population", "count", "percentage"]]
 
 
+def preview(table, n_rows=5):
+    """A one-line summary plus the first few rows, for printing in the terminal."""
+    summary = (f"Part 2: saved {len(table)} frequency rows ({table['sample'].nunique()} samples) "
+               f"to the cell_frequencies table. First {n_rows} rows:")
+    rows = table.head(n_rows).to_string(index=False, float_format=lambda x: f"{x:.2f}")
+    return summary + "\n" + rows
+
+
 def save_frequency_table(connection):
     """Compute the frequency table and store it in the database. Returns the table."""
     table = get_frequency_table(connection)
@@ -63,5 +71,4 @@ if __name__ == "__main__":
     finally:
         connection.close()
 
-    print(f"Part 2: saved {len(summary_df)} frequency rows "
-          f"({summary_df['sample'].nunique()} samples) to the cell_frequencies table")
+    print(preview(summary_df))

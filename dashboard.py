@@ -110,6 +110,13 @@ def load_comparison():
 
 
 @st.cache_data
+def load_frequency_comparison():
+    comparison = read_table("SELECT * FROM frequency_comparison")
+    comparison["significant"] = comparison["significant"].astype(bool)
+    return comparison
+
+
+@st.cache_data
 def load_prediction():
     summary = read_table("SELECT * FROM baseline_prediction").iloc[0]
     coefficients = read_table("SELECT * FROM baseline_coefficients")
@@ -132,10 +139,9 @@ def load_subset():
     try:
         cohort = get_baseline_cohort(connection)
         avg_b = avg_b_cell_male_responders_t0(connection)
-        avg_b_cohort = avg_b_cell_male_responders_t0(connection, miraclib_pbmc_only=True)
     finally:
         connection.close()
-    return cohort, avg_b, avg_b_cohort
+    return cohort, avg_b
 
 
 with st.spinner("Building the database from cell-count.csv (only the first time)..."):
@@ -143,8 +149,9 @@ with st.spinner("Building the database from cell-count.csv (only the first time)
 
 overview = load_overview()
 comparison = load_comparison()
+frequency_comparison = load_frequency_comparison()
 prediction_summary, coefficients = load_prediction()
-cohort, avg_b, avg_b_cohort = load_subset()
+cohort, avg_b = load_subset()
 
 # Readable names for the populations when they show up in sentences.
 POPULATION_NAMES = {"b_cell": "B cells", "cd8_t_cell": "CD8 T cells",
@@ -215,6 +222,16 @@ with summary_tab:
             + "; ".join(change_phrase(row) for _, row in significant.iterrows())
             + f". The other {n_other} populations didn't change differently between the groups."
         )
+
+    direct_best = frequency_comparison.sort_values("p_value").iloc[0]
+    n_direct = int(frequency_comparison["significant"].sum())
+    comparison_text += (
+        " Comparing the relative frequencies directly (each patient's average over days 0, 7 "
+        f"and 14), {n_direct} of {len(frequency_comparison)} populations are significant after "
+        f"correction, and {readable(direct_best['population'])} came closest (adjusted p = "
+        f"{direct_best['p_adjusted']:.3f}). That version includes day 0, before the drug could "
+        "do anything, which waters down the difference, so I focus on the change."
+    )
 
     prediction_text = (
         "I also tried to predict who would respond using only each patient's cell "
@@ -356,6 +373,19 @@ with part3:
     )
     st.caption("n = number of subjects. Changes are in percentage points (day 14 minus day 0).")
 
+    st.markdown("**Relative frequencies compared directly** (each patient's average over days "
+                "0, 7 and 14, same test and correction)")
+    st.dataframe(
+        frequency_comparison, hide_index=True, width="stretch",
+        column_config={
+            "responder_median": st.column_config.NumberColumn("responder median %", format="%.2f"),
+            "non_responder_median": st.column_config.NumberColumn(
+                "non-responder median %", format="%.2f"),
+            "p_value": st.column_config.NumberColumn("raw p", format="%.4f"),
+            "p_adjusted": st.column_config.NumberColumn("p adjusted (BH)", format="%.4f"),
+        },
+    )
+
     st.write("")
     section_title("Prediction:", "can day 0 frequencies predict response?")
     st.markdown(
@@ -406,6 +436,3 @@ with part4:
     st.markdown("**Average B-cell count:** melanoma males who responded, time 0, all sample "
                 "types and treatments")
     st.metric("Average B cells", format_average(avg_b), label_visibility="collapsed")
-    st.caption("The question doesn't say which treatment or sample type, so this includes all "
-               "of them. Using only miraclib PBMC samples, like the rest of this tab, it's "
-               f"{format_average(avg_b_cohort)}.")

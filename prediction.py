@@ -30,19 +30,11 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from load_data import connect
-from statistical_analysis import TIME_COLUMN, get_analysis_data
+from statistical_analysis import TIME_COLUMN, average_per_subject, get_analysis_data
 
 NON_FEATURE_COLUMNS = ["subject", "response", "responder"]
 SUMMARY_COLUMNS = ["auc", "auc_fold_sd", "permutation_p_value", "n_subjects",
                    "n_responders", "n_splits", "n_permutations"]
-
-
-def average_per_subject(data):
-    """One mean percentage per (subject, population).
-
-    response never changes for a subject, so grouping by it too just keeps the column.
-    """
-    return data.groupby(["subject", "response", "population"], as_index=False)["percentage"].mean()
 
 
 def get_baseline_features(connection):

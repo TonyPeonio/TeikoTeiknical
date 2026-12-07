@@ -91,15 +91,6 @@ def test_avg_b_cell_male_responders_at_baseline(make_db):
     assert avg == pytest.approx(200.33)
 
 
-def test_avg_b_cell_can_be_limited_to_the_baseline_cohort(make_db):
-    """The question could also mean only miraclib PBMC samples, like the rest of Part 4."""
-    conn = make_db(AVG_ROWS)
-
-    avg = subset_analysis.avg_b_cell_male_responders_t0(conn, miraclib_pbmc_only=True)
-
-    assert avg == pytest.approx(100.0)  # only m1_0 is miraclib + PBMC
-
-
 def test_avg_b_cell_is_rounded_to_two_decimals(make_db):
     conn = make_db(AVG_ROWS)
 

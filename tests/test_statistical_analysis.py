@@ -40,6 +40,23 @@ def planted_rows():
     return rows
 
 
+def level_rows():
+    """Responders have more cd4 (and less monocyte) at EVERY timepoint, including day 0.
+    Nothing changes over time, so this is a difference in level, not a drug effect."""
+    rows = []
+    for response in ("yes", "no"):
+        for i in range(N_PER_GROUP):
+            subject = f"sbj_{response}_{i}"
+            b, cd8, nk = 10 + i % 5, 20 + (i * 3) % 7, 20 + (i * 2) % 3
+            cd4 = (40 if response == "yes" else 20) + i % 3
+            for day in (0, 7, 14):
+                rows.append(
+                    f"prj1,{subject},melanoma,60,F,miraclib,{response},"
+                    f"{subject}_d{day},PBMC,{day},{b},{cd8},{cd4},{nk},{50 - cd4}"
+                )
+    return rows
+
+
 # Rows that must be filtered OUT of Part 3 (wrong condition / treatment / sample type).
 EXCLUDED_ROWS = [
     "prj1,sbj_h,healthy,30,M,none,,s_h,PBMC,0,99,1,1,1,1",
@@ -117,6 +134,43 @@ def test_a_difference_that_was_there_before_treatment_is_not_flagged():
     results = statistical_analysis.compare_changes(changes)
 
     assert not results["significant"].any()
+
+
+# ---------- direct comparison of relative frequencies ----------
+
+def test_average_per_subject_is_the_mean():
+    data = pd.DataFrame({
+        "subject": ["a", "a", "a"],
+        "response": ["yes", "yes", "yes"],
+        "population": ["b_cell"] * 3,
+        "percentage": [10.0, 20.0, 60.0],
+    })
+
+    per_subject = statistical_analysis.average_per_subject(data)
+
+    assert len(per_subject) == 1
+    assert per_subject["percentage"].iloc[0] == pytest.approx(30.0)
+
+
+def test_compare_frequencies_finds_a_difference_in_levels(make_db):
+    """The literal Part 3 question: do the relative frequencies differ between the groups?"""
+    conn = make_db(level_rows() + EXCLUDED_ROWS)
+
+    results = statistical_analysis.compare_frequencies(conn)
+
+    assert set(results.loc[results["significant"], "population"]) == {"cd4_t_cell", "monocyte"}
+    assert (results["n_responders"] == N_PER_GROUP).all()  # subjects, not samples
+    for col in ["responder_median", "non_responder_median", "p_value", "p_adjusted"]:
+        assert col in results.columns
+
+
+def test_save_comparison_writes_both_tables(make_db):
+    conn = make_db(planted_rows())
+
+    statistical_analysis.save_comparison(conn)
+
+    for table in ("responder_comparison", "frequency_comparison"):
+        assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 5
 
 
 # ---------- multiple-testing correction ----------
