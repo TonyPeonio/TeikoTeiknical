@@ -1,9 +1,9 @@
-"""Build every table the dashboard needs, in one call.
+"""Builds every table the dashboard needs, in one call.
 
-`make pipeline` runs the four scripts one by one (and prints their results).
-This module does the same database work without printing, so the dashboard
-can build the database itself when it is started somewhere `make pipeline`
-was never run, such as Streamlit Community Cloud.
+`make pipeline` runs each part's script one by one and prints a short summary
+of each. This file does the same database work without printing, so the
+dashboard can build the database itself when it's started somewhere
+`make pipeline` was never run, like Streamlit Community Cloud.
 """
 
 import os
@@ -11,12 +11,28 @@ import sqlite3
 
 from cell_frequencies import save_frequency_table
 from load_data import CSV_PATH, DB_PATH, load_csv
-from prediction import save_prediction_results
+from prediction import SUMMARY_COLUMNS, save_prediction_results
 from statistical_analysis import save_comparison
+
+# Every table the dashboard reads, and the columns it needs from each one.
+# If an older version of the pipeline made the database, a table can be
+# missing or have old columns, so ensure_database checks both.
+REQUIRED_COLUMNS = {
+    "projects": {"project"},
+    "subjects": {"subject", "project", "condition", "sex", "treatment", "response"},
+    "samples": {"sample", "subject", "sample_type", "time_from_treatment_start"},
+    "cell_counts": {"sample", "population", "count"},
+    "cell_frequencies": {"sample", "total_count", "population", "count", "percentage"},
+    "responder_comparison": {"population", "n_responders", "n_non_responders",
+                             "responder_median_change", "non_responder_median_change",
+                             "p_value", "p_adjusted", "significant"},
+    "baseline_prediction": set(SUMMARY_COLUMNS),
+    "baseline_coefficients": {"population", "coefficient"},
+}
 
 
 def run_pipeline(csv_path=CSV_PATH, db_path=DB_PATH):
-    """Part 1 (load) -> Part 2 (frequencies) -> Part 3 (comparison + baseline model), saved to db_path."""
+    """Part 1 (load) -> Part 2 (frequencies) -> Part 3 (comparison + prediction model)."""
     load_csv(csv_path, db_path)
     connection = sqlite3.connect(db_path)
     try:
@@ -27,30 +43,31 @@ def run_pipeline(csv_path=CSV_PATH, db_path=DB_PATH):
         connection.close()
 
 
-# Every table the dashboard reads.
-REQUIRED_TABLES = {"cell_counts", "cell_frequencies", "responder_comparison",
-                   "baseline_prediction", "baseline_coefficients"}
-
-
-def existing_tables(db_path):
-    """Names of the tables in the database, or an empty set if there's no database."""
+def existing_columns(db_path):
+    """{table name: set of its column names} for the database, or {} if there's no database."""
     if not os.path.exists(db_path):
-        return set()
+        return {}
     connection = sqlite3.connect(db_path)
     try:
-        rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        return {row[0] for row in rows}
+        tables = [row[0] for row in
+                  connection.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        # PRAGMA table_info gives one row per column, and the column name is at index 1.
+        return {table: {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+                for table in tables}
     finally:
         connection.close()
 
 
-def ensure_database(csv_path=CSV_PATH, db_path=DB_PATH):
-    """Builds the database if it's missing or out of date. Returns True if it was built.
+def is_up_to_date(db_path):
+    """True if every table the dashboard reads is there with all the columns it needs."""
+    columns = existing_columns(db_path)
+    return all(needed <= columns.get(table, set())
+               for table, needed in REQUIRED_COLUMNS.items())
 
-    Out of date means it was made by an older version of the pipeline and is
-    missing one of the tables the dashboard needs.
-    """
-    if REQUIRED_TABLES <= existing_tables(db_path):
+
+def ensure_database(csv_path=CSV_PATH, db_path=DB_PATH):
+    """Builds the database if it's missing or out of date. Returns True if it was built."""
+    if is_up_to_date(db_path):
         return False
     run_pipeline(csv_path, db_path)
     return True

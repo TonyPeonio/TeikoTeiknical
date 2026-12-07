@@ -7,8 +7,20 @@ The dashboard calls this on start-up so it also works where nobody ran
 import sqlite3
 from contextlib import closing
 
+import pytest
+
 import pipeline
+import prediction
 from conftest import HEADER
+
+
+@pytest.fixture(autouse=True)
+def fast_prediction(monkeypatch):
+    """The real run shuffles the labels 200 times, which makes every test here slow.
+    These tests only check which tables get built, so 10 shuffles is plenty."""
+    def save_quickly(connection):
+        return prediction.save_prediction_results(connection, n_permutations=10)
+    monkeypatch.setattr(pipeline, "save_prediction_results", save_quickly)
 
 ROWS = [
     f"prj1,sbj{i},melanoma,50,{'M' if i % 2 else 'F'},miraclib,{'yes' if i < 4 else 'no'},"
@@ -64,3 +76,26 @@ def test_rebuilds_a_database_missing_newer_tables(tmp_path):
 
     assert built is True
     assert "baseline_prediction" in table_names(db)
+
+
+def column_names(db_path, table):
+    with closing(sqlite3.connect(db_path)) as conn:
+        return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def test_rebuilds_a_database_with_an_outdated_table(tmp_path):
+    """The table is there, but it was made by an older version of Part 3 and is
+    missing columns the dashboard reads now. That should also trigger a rebuild."""
+    csv = write_csv(tmp_path)
+    db = tmp_path / "test.db"
+    pipeline.ensure_database(csv, db)
+    with closing(sqlite3.connect(db)) as conn:
+        conn.execute("DROP TABLE responder_comparison")
+        conn.execute("CREATE TABLE responder_comparison "
+                     "(population TEXT, responder_median REAL, p_value REAL)")
+        conn.commit()
+
+    built = pipeline.ensure_database(csv, db)
+
+    assert built is True
+    assert "responder_median_change" in column_names(db, "responder_comparison")
