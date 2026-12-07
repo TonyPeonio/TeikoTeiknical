@@ -17,7 +17,8 @@ treatment) to day 14 in responders vs. non-responders. B cells were the one popu
 that changed differently. Responders' B cells dropped by a median of 1.0 percentage
 point, while non-responders' stayed about the same (+0.1). That holds up after
 correcting for testing five populations with Benjamini-Hochberg (adjusted p = 0.031).
-The other four populations didn't change differently between the groups.
+The shift is small (about 1 percentage point, when B cells make up roughly 10% of
+cells). The other four populations didn't change differently between the groups.
 
 I also tried to predict who would respond using only each patient's cell frequencies
 before treatment started (day 0). The model did no better than a coin flip
@@ -25,9 +26,6 @@ before treatment started (day 0). The model did no better than a coin flip
 patient's baseline levels of these five populations don't tell us whether they'll
 respond to miraclib. The difference between the groups shows up during treatment, not
 before it.
-
-The B-cell shift is small (about 1 percentage point, when B cells make up roughly 10%
-of cells), so I'd want to see it again in a new group of patients before relying on it.
 
 The statistics behind these conclusions are shown in more detail in the dashboard. Bob
 can also see all melanoma PBMC samples at baseline from patients treated with miraclib,
@@ -81,8 +79,7 @@ They're all git-ignored since they get rebuilt from the CSV.
 
 ## Part 1: Database schema
 
-The column names match `cell-count.csv`. The assignment calls them "indication" and
-"gender", but in the CSV they're `condition` and `sex`.
+The column names match `cell-count.csv`.
 
 ```
 projects ──< subjects ──< samples ──< cell_counts
@@ -103,6 +100,8 @@ Why I set it up this way:
   The schema and the code don't need to change. One of the tests loads a CSV with a 6th
   population to check this.
 - Foreign keys are turned on, so a sample can't point to a subject that doesn't exist.
+  SQLite only enforces them when each connection turns them on, so every file opens the
+  database through one `connect()` helper in `load_data.py` that always does.
 - There are indexes on the columns that the analysis joins and filters on.
 
 How it would handle a lot more data:
@@ -164,9 +163,9 @@ The dashboard shows both (there's a toggle on the Responders tab).
 
 ### Can baseline frequencies predict response?
 
-Part 3 asks whether the groups change differently during treatment. Bob's real question is whether
-we can tell who will respond before treatment, so I also built a model for that
-(`prediction.py`):
+Part 3 asks whether the groups change differently during treatment. Bob's real question
+is whether we can tell who will respond before treatment, so I also built a model for
+that (`prediction.py`):
 1. One row per subject, using only the day 0 percentages. Days 7 and 14 aren't available
    before treatment starts, so using them would be cheating.
 2. A logistic regression on the standardized percentages.
@@ -212,8 +211,8 @@ stays near chance when there isn't one. Some tests cover scaling, like adding a 
 population or a new project. There's also a dashboard test that runs the app against the
 real database (it's skipped if `make pipeline` hasn't been run), and a test that makes
 sure a database left over from an older version of the code gets rebuilt instead of
-crashing the dashboard. `pytest.ini` treats
-warnings as errors, so a pass means there were no warnings either.
+crashing the dashboard. `pytest.ini` treats warnings as errors, so a pass means there
+were no warnings either.
 
 ## Deploying the dashboard (Streamlit Community Cloud)
 
